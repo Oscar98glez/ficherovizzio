@@ -32,7 +32,7 @@ import {
 import { useInterval, useLoad } from '../hooks';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/availability';
-import { isActiveReservation, occupiesTable, RESERVATION_STATUS } from '../lib/constants';
+import { isActiveReservation, occupiesTable, RESERVATION_PAYMENT, RESERVATION_STATUS } from '../lib/constants';
 import { addDays, businessToday, isoDate, parseDate } from '../lib/dates';
 import { fmtDateFull, fmtMoneyExact } from '../lib/format';
 import type { Reservation, VipTable } from '../lib/types';
@@ -309,6 +309,7 @@ export default function Reservations() {
                           ) : (
                             r.deposit > 0 && <span className="tabular text-[12px] text-ink-2">Señal {fmtMoneyExact(r.deposit)}</span>
                           )}
+                          {r.payment_method && <span className="text-[12px] text-ink-2">{RESERVATION_PAYMENT[r.payment_method].label}</span>}
                         </div>
                       }
                     />

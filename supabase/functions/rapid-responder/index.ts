@@ -1239,7 +1239,7 @@ const TOOLS: Tool[] = [
     name: 'ver_reservados_noche',
     title: 'Ver reservados de una noche',
     description:
-      'Reservados de una noche en el apartado Reservados de la app (cliente, teléfono, personas, reservado, botellas con las de cortesía, total, estado y RRPP) y las reservas de Fourvenues de esa noche por RRPP (cliente, teléfono, zona, personas y precio), para cotejarlas. Sólo lectura.',
+      'Reservados de una noche en el apartado Reservados de la app (cliente, teléfono, personas, reservado, botellas con las de cortesía, total, cobro con tarjeta o en efectivo, estado y RRPP) y las reservas de Fourvenues de esa noche por RRPP (cliente, teléfono, zona, personas y precio), para cotejarlas. Sólo lectura.',
     inputSchema: {
       type: 'object',
       properties: { fecha: { ...DATE, description: 'La noche (AAAA-MM-DD)' } },
@@ -1251,7 +1251,7 @@ const TOOLS: Tool[] = [
       const [resRes, tablesRes, eventsRes] = await Promise.all([
         db
           .from('reservations')
-          .select('id, customer_name, customer_phone, guests, arrival_time, table_id, bottles, mixers, extra_orders, total_amount, deposit, status, rrpp_name, rrpp_origin, host_rrpp_name, notes')
+          .select('id, customer_name, customer_phone, guests, arrival_time, table_id, bottles, mixers, extra_orders, total_amount, deposit, payment_method, status, rrpp_name, rrpp_origin, host_rrpp_name, notes')
           .eq('date', night)
           .order('arrival_time'),
         db.from('vip_tables').select('id, name, zone'),
@@ -1279,6 +1279,7 @@ const TOOLS: Tool[] = [
           })),
           total: r.total_amount,
           senal: r.deposit,
+          cobro: r.payment_method === 'card' ? 'tarjeta' : r.payment_method === 'cash' ? 'efectivo' : null,
           estado: r.status,
           rrpp: r.rrpp_name ?? r.rrpp_origin,
           rrpp_que_atiende: r.host_rrpp_name,

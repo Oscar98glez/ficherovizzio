@@ -350,6 +350,9 @@ export interface OrderService {
   at?: string | null;
 }
 
+/** Cómo se cobra un reservado */
+export type ReservationPayment = 'card' | 'cash';
+
 export interface Reservation {
   id: string;
   /** YYYY-MM-DD: la noche */
@@ -364,6 +367,8 @@ export interface Reservation {
   min_spend: number | null;
   /** Señal cobrada */
   deposit: number;
+  /** Cómo se cobra: tarjeta o efectivo (sin marcar en los antiguos) */
+  payment_method?: ReservationPayment | null;
   /** Botellas pedidas */
   bottles: OrderItem[];
   /** Refrescos pedidos */

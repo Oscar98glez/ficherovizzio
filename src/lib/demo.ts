@@ -957,6 +957,7 @@ function seed(): DB {
         arrival_time: ['00:30', '01:00', '01:30', '02:00'][int(0, 3)],
         min_spend: t.min_spend,
         deposit: r() < 0.6 ? round(between(50, 150), 10) : 0,
+        payment_method: r() < 0.7 ? 'card' : 'cash',
         bottles,
         mixers,
         total_amount: sumBy([...bottles, ...mixers], (x) => x.qty * (x.price ?? 0)),
