@@ -7,6 +7,7 @@ import type {
   RequestKind,
   RequestStatus,
   ReservationOrigin,
+  ReservationPayment,
   ReservationStatus,
   Role,
   ShiftResponse,
@@ -175,6 +176,12 @@ export const EMPLOYEE_COLORS = [
 export const RESERVATION_ORIGINS: Record<ReservationOrigin, string> = {
   otros: 'Otros',
   empresa: 'Empresa',
+};
+
+/** Cómo se cobra un reservado */
+export const RESERVATION_PAYMENT: Record<ReservationPayment, { label: string; tone: Tone }> = {
+  card: { label: 'Tarjeta', tone: 'blue' },
+  cash: { label: 'Efectivo', tone: 'green' },
 };
 
 /**

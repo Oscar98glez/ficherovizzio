@@ -37,6 +37,7 @@ const ERRORS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/NOT_CLOCKED_IN/i, 'No tienes ningún fichaje abierto.'],
   [/SERVICE_NOT_ALLOWED/i, 'Sólo los camareros de bandeja, el hoster y el administrador pueden marcar cómo va un pedido.'],
   [/SERVICE_NOT_FOUND/i, 'Ese pedido ya no existe: puede que lo hayan quitado. Actualiza la página.'],
+  [/payment_method/i, 'Falta aplicar en Supabase la migración del cobro de los reservados (20261206120000_reservation_payment_method.sql).'],
   [/set_reservation_service|reservations\.service/i, 'Falta aplicar en Supabase la migración del estado de los pedidos (20261127120000_reservation_service.sql).'],
   [/CORRECTION_NOT_ALLOWED/i, 'Sólo los camareros pueden corregir sus fichajes. Pide al encargado que lo cambie.'],
   [/CORRECTION_NOT_FOUND/i, 'No se ha encontrado ese fichaje.'],

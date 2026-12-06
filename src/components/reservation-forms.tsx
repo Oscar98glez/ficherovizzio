@@ -2,11 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Minus, Plus, PlusCircle, Trash2, UserPlus, X } from 'lucide-react';
 import { api, errorMessage } from '../lib/api';
 import { hhmm } from '../lib/availability';
-import { occupiesTable, ORDER_SERVICE, RESERVATION_ORIGINS, RESERVATION_STATUS } from '../lib/constants';
+import { occupiesTable, ORDER_SERVICE, RESERVATION_ORIGINS, RESERVATION_PAYMENT, RESERVATION_STATUS } from '../lib/constants';
 import { fmtDateFull, fmtMoneyExact, fmtTime } from '../lib/format';
 import { BOTTLE_GROUPS, menuPrice, MIXER_GROUPS, type MenuGroup } from '../lib/menu';
 import { allBottles, allMixers, extraOrdersTotal, itemsTotal, ordersOf, serviceOf } from '../lib/orders';
-import type { OrderItem, Reservation, ReservationOrigin, ReservationStatus, StaffOption, VipTable } from '../lib/types';
+import type { OrderItem, Reservation, ReservationOrigin, ReservationPayment, ReservationStatus, StaffOption, VipTable } from '../lib/types';
 import { cx, parseAmount, uid } from '../lib/utils';
 import { useAuth } from '../auth';
 import { Modal, useFeedback } from './overlay';
@@ -203,7 +203,12 @@ export function OccupiedTableModal({
             <Badge tone={st.tone}>{st.label}</Badge>
           </div>
           <div className="mt-0.5 text-[13px] text-ink-2">
-            {[`${reservation.guests} pers.`, hhmm(reservation.arrival_time) && `llegada ${hhmm(reservation.arrival_time)}`, reservation.rrpp_name]
+            {[
+              `${reservation.guests} pers.`,
+              hhmm(reservation.arrival_time) && `llegada ${hhmm(reservation.arrival_time)}`,
+              reservation.payment_method && RESERVATION_PAYMENT[reservation.payment_method].label,
+              reservation.rrpp_name,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </div>
@@ -438,6 +443,8 @@ interface ReservationFormState {
   arrival_time: string;
   min_spend: string;
   deposit: string;
+  /** Cómo se cobra ('' = sin marcar) */
+  payment_method: ReservationPayment | '';
   bottles: OrderItem[];
   mixers: OrderItem[];
   total_amount: string;
@@ -455,6 +462,7 @@ const toForm = (date: string, r?: Reservation | null, table?: VipTable | null, r
   arrival_time: hhmm(r?.arrival_time),
   min_spend: amountText(r ? r.min_spend : table?.min_spend),
   deposit: r && r.deposit ? amountText(r.deposit) : '',
+  payment_method: r?.payment_method ?? '',
   bottles: r?.bottles?.length ? r.bottles.map((b) => ({ ...b })) : [{ name: '', qty: 1 }],
   mixers: r?.mixers?.length ? r.mixers.map((m) => ({ ...m })) : [],
   total_amount: amountText(r?.total_amount),
@@ -567,6 +575,7 @@ export function ReservationForm({
         arrival_time: f.arrival_time || null,
         min_spend: f.min_spend.trim() ? parseAmount(f.min_spend) : null,
         deposit: parseAmount(f.deposit),
+        payment_method: f.payment_method || null,
         bottles: cleanItems(f.bottles),
         mixers: cleanItems(f.mixers),
         total_amount: f.total_amount.trim() ? parseAmount(f.total_amount) : null,
@@ -661,6 +670,10 @@ export function ReservationForm({
             {reservation.total_amount != null && (
               <ListRow title="Coste total" trailing={<span className="tabular font-semibold">{fmtMoneyExact(reservation.total_amount)}</span>} />
             )}
+            <ListRow
+              title="Cobro"
+              trailing={<span className="text-ink-2">{reservation.payment_method ? RESERVATION_PAYMENT[reservation.payment_method].label : 'Sin marcar'}</span>}
+            />
           </List>
           <OrdersView reservation={reservation} />
           <p className="text-center text-[13px] text-ink-3">Sólo quien la creó, su RRPP, el RRPP que la atiende o un administrador pueden modificarla.</p>
@@ -820,6 +833,26 @@ export function ReservationForm({
               <Input inputMode="decimal" value={f.deposit} onChange={(e) => set('deposit', e.target.value)} placeholder="0" />
             </Field>
           </div>
+          <Field label="Se cobra con">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Se cobra con">
+              {(Object.keys(RESERVATION_PAYMENT) as ReservationPayment[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={f.payment_method === m}
+                  // Pulsar otra vez la opción marcada la deja sin marcar
+                  onClick={() => set('payment_method', f.payment_method === m ? '' : m)}
+                  className={cx(
+                    'h-10 rounded-[10px] px-2 text-[14px] font-medium transition',
+                    f.payment_method === m ? 'bg-accent text-on-accent shadow-sm' : 'bg-fill text-ink hover:bg-fill-2',
+                  )}
+                >
+                  {RESERVATION_PAYMENT[m].label}
+                </button>
+              ))}
+            </div>
+          </Field>
         </div>
         {reservation && (
           <div className="space-y-2">
