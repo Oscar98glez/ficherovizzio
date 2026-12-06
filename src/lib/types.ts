@@ -351,7 +351,7 @@ export interface OrderService {
 }
 
 /** Cómo se cobra un reservado */
-export type ReservationPayment = 'card' | 'cash';
+export type ReservationPayment = 'card' | 'cash' | 'mixed';
 
 export interface Reservation {
   id: string;
@@ -367,8 +367,12 @@ export interface Reservation {
   min_spend: number | null;
   /** Señal cobrada */
   deposit: number;
-  /** Cómo se cobra: tarjeta o efectivo (sin marcar en los antiguos) */
+  /** Cómo se cobra: tarjeta, efectivo o mixto (sin marcar en los antiguos) */
   payment_method?: ReservationPayment | null;
+  /** Cobro mixto: parte en efectivo */
+  payment_cash?: number | null;
+  /** Cobro mixto: parte con tarjeta */
+  payment_card?: number | null;
   /** Botellas pedidas */
   bottles: OrderItem[];
   /** Refrescos pedidos */

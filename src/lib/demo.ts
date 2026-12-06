@@ -958,6 +958,8 @@ function seed(): DB {
         min_spend: t.min_spend,
         deposit: r() < 0.6 ? round(between(50, 150), 10) : 0,
         payment_method: r() < 0.7 ? 'card' : 'cash',
+        payment_cash: null,
+        payment_card: null,
         bottles,
         mixers,
         total_amount: sumBy([...bottles, ...mixers], (x) => x.qty * (x.price ?? 0)),
