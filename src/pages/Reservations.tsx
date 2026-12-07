@@ -309,7 +309,13 @@ export default function Reservations() {
                           ) : (
                             r.deposit > 0 && <span className="tabular text-[12px] text-ink-2">Señal {fmtMoneyExact(r.deposit)}</span>
                           )}
-                          {r.payment_method && <span className="text-[12px] text-ink-2">{RESERVATION_PAYMENT[r.payment_method].label}</span>}
+                          {r.payment_method && (
+                            <span className="tabular text-[12px] text-ink-2">
+                              {r.payment_method === 'mixed'
+                                ? `${fmtMoneyExact(r.payment_cash ?? 0)} ef. · ${fmtMoneyExact(r.payment_card ?? 0)} tarj.`
+                                : RESERVATION_PAYMENT[r.payment_method].label}
+                            </span>
+                          )}
                         </div>
                       }
                     />

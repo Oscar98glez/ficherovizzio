@@ -182,6 +182,7 @@ export const RESERVATION_ORIGINS: Record<ReservationOrigin, string> = {
 export const RESERVATION_PAYMENT: Record<ReservationPayment, { label: string; tone: Tone }> = {
   card: { label: 'Tarjeta', tone: 'blue' },
   cash: { label: 'Efectivo', tone: 'green' },
+  mixed: { label: 'Mixto', tone: 'purple' },
 };
 
 /**
