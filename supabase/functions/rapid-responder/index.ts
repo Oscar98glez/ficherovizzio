@@ -1260,7 +1260,16 @@ const TOOLS: Tool[] = [
       const tables = new Map((check(tablesRes, 'No se pudieron leer los reservados') as Record<string, unknown>[]).map((t) => [t.id, [t.name, t.zone].filter(Boolean).join(' · ')]));
       type Item = { name: string; qty: number; courtesy?: boolean; price?: number };
       const app = (check(resRes, 'No se pudieron leer las reservas') as Record<string, unknown>[]).map((r) => {
-        const extra = (r.extra_orders as { bottles?: Item[]; mixers?: Item[] }[] | null) ?? [];
+        type Order = { bottles?: Item[]; mixers?: Item[]; payment_method?: string | null; payment_cash?: number | null; payment_card?: number | null };
+        const extra = (r.extra_orders as Order[] | null) ?? [];
+        const cobro = (p: Order) =>
+          p.payment_method === 'card'
+            ? 'tarjeta'
+            : p.payment_method === 'cash'
+              ? 'efectivo'
+              : p.payment_method === 'mixed'
+                ? { efectivo: p.payment_cash, tarjeta: p.payment_card }
+                : null;
         const bottles = [...((r.bottles as Item[] | null) ?? []), ...extra.flatMap((o) => o.bottles ?? [])];
         const text = (items: Item[] | undefined) => (items ?? []).map((b) => `${b.qty}× ${b.name}${b.courtesy ? ' (cortesía)' : ''}`).join(', ');
         return {
@@ -1276,17 +1285,12 @@ const TOOLS: Tool[] = [
             pedido: i + 1,
             botellas: text(o.bottles),
             refrescos: text(o.mixers),
+            // El pedido 1 se cobra como diga "cobro"; los añadidos llevan el suyo
+            ...(i > 0 ? { cobro: cobro(o) } : {}),
           })),
           total: r.total_amount,
           senal: r.deposit,
-          cobro:
-            r.payment_method === 'card'
-              ? 'tarjeta'
-              : r.payment_method === 'cash'
-                ? 'efectivo'
-                : r.payment_method === 'mixed'
-                  ? { efectivo: r.payment_cash, tarjeta: r.payment_card }
-                  : null,
+          cobro: cobro(r as Order),
           estado: r.status,
           rrpp: r.rrpp_name ?? r.rrpp_origin,
           rrpp_que_atiende: r.host_rrpp_name,
