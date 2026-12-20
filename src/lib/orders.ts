@@ -1,6 +1,6 @@
 /** Botellas y refrescos de un reservado: precios, totales y pedidos. */
 import { menuPrice } from './menu';
-import type { OrderItem, OrderServiceStatus, Reservation } from './types';
+import type { OrderItem, OrderServiceStatus, Reservation, ReservationPayment } from './types';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -10,10 +10,23 @@ const priceOf = (i: OrderItem) => (i.courtesy ? 0 : (i.price ?? menuPrice(i.name
 /** Total de una lista de botellas o refrescos (cantidad × precio) */
 export const itemsTotal = (items: OrderItem[] | null | undefined) => round2((items ?? []).reduce((a, i) => a + priceOf(i) * i.qty, 0));
 
+const NO_ORDER_PAYMENT = { payment_method: null as ReservationPayment | null, payment_cash: null as number | null, payment_card: null as number | null };
+
 /** Pedidos de una reserva: el 1 (el de la reserva) y los añadidos después, cada uno con sus refrescos */
 export const ordersOf = (r: Pick<Reservation, 'bottles' | 'mixers' | 'extra_orders' | 'created_at'>) => [
-  { n: 1, key: MAIN_ORDER, at: r.created_at, by: null as string | null | undefined, bottles: r.bottles ?? [], mixers: r.mixers ?? [] },
-  ...(r.extra_orders ?? []).map((o, i) => ({ n: i + 2, key: o.id, at: o.at, by: o.by, bottles: o.bottles ?? [], mixers: o.mixers ?? [] })),
+  // El pedido 1 se cobra como diga la reserva; cada pedido añadido lleva su propia forma de pago
+  { n: 1, key: MAIN_ORDER, at: r.created_at, by: null as string | null | undefined, bottles: r.bottles ?? [], mixers: r.mixers ?? [], ...NO_ORDER_PAYMENT },
+  ...(r.extra_orders ?? []).map((o, i) => ({
+    n: i + 2,
+    key: o.id,
+    at: o.at,
+    by: o.by,
+    bottles: o.bottles ?? [],
+    mixers: o.mixers ?? [],
+    payment_method: o.payment_method ?? null,
+    payment_cash: o.payment_cash ?? null,
+    payment_card: o.payment_card ?? null,
+  })),
 ];
 
 /** Clave del pedido 1 (el de la reserva) en reservations.service; los añadidos usan su id */

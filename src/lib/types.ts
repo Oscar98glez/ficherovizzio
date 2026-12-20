@@ -335,6 +335,10 @@ export interface ReservationOrder {
   by?: string | null;
   bottles: OrderItem[];
   mixers: OrderItem[];
+  /** Cómo se cobra este pedido (los importes, sólo en el cobro mixto) */
+  payment_method?: ReservationPayment | null;
+  payment_cash?: number | null;
+  payment_card?: number | null;
 }
 
 export type ReservationStatus = 'pending' | 'confirmed' | 'arrived' | 'left' | 'cancelled' | 'no_show';

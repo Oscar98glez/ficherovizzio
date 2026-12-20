@@ -15,10 +15,80 @@ import { Badge, Button, EmptyState, Field, Input, List, ListRow, Select, Switch,
 const amountText = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 
 /** Cómo se cobra un reservado, en texto: "Tarjeta", "Efectivo" o "Efectivo 50 € · Tarjeta 100 €" */
-export function paymentText(r: Pick<Reservation, 'payment_method' | 'payment_cash' | 'payment_card'>) {
+export function paymentText(r: { payment_method?: ReservationPayment | null; payment_cash?: number | null; payment_card?: number | null }) {
   if (!r.payment_method) return null;
   if (r.payment_method !== 'mixed') return RESERVATION_PAYMENT[r.payment_method].label;
   return `Efectivo ${fmtMoneyExact(r.payment_cash ?? 0)} · Tarjeta ${fmtMoneyExact(r.payment_card ?? 0)}`;
+}
+
+/** Forma de pago tal y como se escribe en un formulario (los importes, como texto) */
+type PaymentState = { method: ReservationPayment | ''; cash: string; card: string };
+
+const NO_PAYMENT: PaymentState = { method: '', cash: '', card: '' };
+
+/** Lo que se guarda de la forma de pago (los importes sólo en el cobro mixto) */
+const paymentValues = (p: PaymentState) => ({
+  payment_method: p.method || null,
+  payment_cash: p.method === 'mixed' ? parseAmount(p.cash) : null,
+  payment_card: p.method === 'mixed' ? parseAmount(p.card) : null,
+});
+
+const paymentMissingSplit = (p: PaymentState) => p.method === 'mixed' && !(parseAmount(p.cash) > 0) && !(parseAmount(p.card) > 0);
+
+/**
+ * "Se cobra con": Tarjeta / Efectivo / Mixto. Con Mixto salen las dos partes; al escribir una, la otra
+ * se completa con lo que falta hasta `total`, y avisa si no suman.
+ */
+function PaymentPicker({ value, total, onChange }: { value: PaymentState; total: number; onChange: (v: PaymentState) => void }) {
+  const splitTotal = round2(parseAmount(value.cash) + parseAmount(value.card));
+  const splitOff = total > 0 && splitTotal > 0 && Math.abs(splitTotal - total) >= 0.005;
+  // Pulsar otra vez la opción marcada la deja sin marcar
+  const choose = (m: ReservationPayment) => onChange(value.method === m ? NO_PAYMENT : { ...value, method: m });
+  const setSplit = (k: 'cash' | 'card', v: string) => {
+    const other = k === 'cash' ? 'card' : 'cash';
+    const rest = round2(total - parseAmount(v));
+    onChange({ ...value, [k]: v, ...(total > 0 && v.trim() && rest >= 0 ? { [other]: amountText(rest) } : {}) });
+  };
+  return (
+    <>
+      <Field label="Se cobra con">
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Se cobra con">
+          {(Object.keys(RESERVATION_PAYMENT) as ReservationPayment[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={value.method === m}
+              onClick={() => choose(m)}
+              className={cx(
+                'h-10 rounded-[10px] px-2 text-[14px] font-medium transition',
+                value.method === m ? 'bg-accent text-on-accent shadow-sm' : 'bg-fill text-ink hover:bg-fill-2',
+              )}
+            >
+              {RESERVATION_PAYMENT[m].label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      {value.method === 'mixed' && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="En efectivo (€)">
+            <Input inputMode="decimal" value={value.cash} onChange={(e) => setSplit('cash', e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Con tarjeta (€)">
+            <Input inputMode="decimal" value={value.card} onChange={(e) => setSplit('card', e.target.value)} placeholder="0" />
+          </Field>
+          {splitTotal > 0 && (
+            <p className={cx('col-span-2 -mt-1 px-1 text-[12px]', splitOff ? 'text-orange' : 'text-ink-3')}>
+              {splitOff
+                ? `Entre las dos partes suman ${fmtMoneyExact(splitTotal)} y el total es ${fmtMoneyExact(total)}`
+                : `Suman ${fmtMoneyExact(splitTotal)}`}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 const ORIGIN_PREFIX = '__origen_';
@@ -81,6 +151,12 @@ function OrdersView({ reservation, onRemove }: { reservation: Reservation; onRem
               <span className="text-ink-2">Refrescos: </span>
               {itemsText(o.mixers) || '—'}
             </div>
+            {o.n > 1 && paymentText(o) && (
+              <div className="text-[14px]">
+                <span className="text-ink-2">Cobro: </span>
+                {paymentText(o)}
+              </div>
+            )}
           </div>
         );
       })}
@@ -94,6 +170,7 @@ export function NewOrderModal({ reservation, onClose, onSaved }: { reservation: 
   const { profile, employee } = useAuth();
   const [bottles, setBottles] = useState<OrderItem[]>([{ name: '', qty: 1 }]);
   const [mixers, setMixers] = useState<OrderItem[]>([]);
+  const [payment, setPayment] = useState<PaymentState>(NO_PAYMENT);
   const [saving, setSaving] = useState(false);
   const total = round2(itemsTotal(bottles) + itemsTotal(mixers));
 
@@ -101,6 +178,7 @@ export function NewOrderModal({ reservation, onClose, onSaved }: { reservation: 
     const b = cleanItems(bottles);
     const m = cleanItems(mixers);
     if (!b.length && !m.length) return toast.error('Añade al menos una botella o un refresco');
+    if (paymentMissingSplit(payment)) return toast.error('Pon cuánto se cobra en efectivo y cuánto con tarjeta');
     setSaving(true);
     try {
       // Se parte de la reserva tal y como está ahora (por si otro ha añadido un pedido a la vez)
@@ -109,7 +187,7 @@ export function NewOrderModal({ reservation, onClose, onSaved }: { reservation: 
       const before = latest.total_amount ?? round2(itemsTotal(allBottles(latest)) + itemsTotal(allMixers(latest)));
       const by = employee ? `${employee.first_name} ${employee.last_name ?? ''}`.trim() : profile?.full_name || null;
       await api.reservations.update(reservation.id, {
-        extra_orders: [...(latest.extra_orders ?? []), { id: uid(), at: new Date().toISOString(), by, bottles: b, mixers: m }],
+        extra_orders: [...(latest.extra_orders ?? []), { id: uid(), at: new Date().toISOString(), by, bottles: b, mixers: m, ...paymentValues(payment) }],
         total_amount: round2(before + orderTotal),
       });
       toast.success('Pedido añadido: les llega un aviso a los camareros de bandeja');
@@ -159,6 +237,7 @@ export function NewOrderModal({ reservation, onClose, onSaved }: { reservation: 
             </div>
           )}
         </div>
+        <PaymentPicker value={payment} total={total} onChange={setPayment} />
       </div>
     </Modal>
   );
@@ -553,21 +632,9 @@ export function ReservationForm({
   const computed = menuTotal(f);
 
   // ---- Cobro ----
-  const mixed = f.payment_method === 'mixed';
+  const payment: PaymentState = { method: f.payment_method, cash: f.payment_cash, card: f.payment_card };
   const billTotal = f.total_amount.trim() ? parseAmount(f.total_amount) : 0;
-  const splitTotal = round2(parseAmount(f.payment_cash) + parseAmount(f.payment_card));
-  const splitOff = billTotal > 0 && splitTotal > 0 && Math.abs(splitTotal - billTotal) >= 0.005;
-  // Pulsar otra vez la opción marcada la deja sin marcar
-  const choosePayment = (m: ReservationPayment) =>
-    setF((s) => (s.payment_method === m ? { ...s, payment_method: '', payment_cash: '', payment_card: '' } : { ...s, payment_method: m }));
-  // Al escribir una parte, la otra se completa con lo que falta hasta el coste total
-  const setSplit = (k: 'payment_cash' | 'payment_card', v: string) =>
-    setF((s) => {
-      const other = k === 'payment_cash' ? 'payment_card' : 'payment_cash';
-      const total = s.total_amount.trim() ? parseAmount(s.total_amount) : 0;
-      const rest = round2(total - parseAmount(v));
-      return { ...s, [k]: v, ...(total > 0 && v.trim() && rest >= 0 ? { [other]: amountText(rest) } : {}) };
-    });
+  const setPayment = (p: PaymentState) => setF((s) => ({ ...s, payment_method: p.method, payment_cash: p.cash, payment_card: p.card }));
 
   const taken = new Set(
     f.date === date
@@ -594,8 +661,7 @@ export function ReservationForm({
     if (!f.customer_name.trim()) return toast.error('Escribe el nombre del cliente');
     if (guests < 1) return toast.error('Indica cuántas personas vienen');
     if (!f.date) return toast.error('Elige la noche');
-    if (mixed && !(parseAmount(f.payment_cash) > 0) && !(parseAmount(f.payment_card) > 0))
-      return toast.error('Pon cuánto se cobra en efectivo y cuánto con tarjeta');
+    if (paymentMissingSplit(payment)) return toast.error('Pon cuánto se cobra en efectivo y cuánto con tarjeta');
     setSaving(true);
     try {
       const values: Partial<Reservation> = {
@@ -606,9 +672,7 @@ export function ReservationForm({
         arrival_time: f.arrival_time || null,
         min_spend: f.min_spend.trim() ? parseAmount(f.min_spend) : null,
         deposit: parseAmount(f.deposit),
-        payment_method: f.payment_method || null,
-        payment_cash: mixed ? parseAmount(f.payment_cash) : null,
-        payment_card: mixed ? parseAmount(f.payment_card) : null,
+        ...paymentValues(payment),
         bottles: cleanItems(f.bottles),
         mixers: cleanItems(f.mixers),
         total_amount: f.total_amount.trim() ? parseAmount(f.total_amount) : null,
@@ -863,42 +927,7 @@ export function ReservationForm({
               <Input inputMode="decimal" value={f.deposit} onChange={(e) => set('deposit', e.target.value)} placeholder="0" />
             </Field>
           </div>
-          <Field label="Se cobra con">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Se cobra con">
-              {(Object.keys(RESERVATION_PAYMENT) as ReservationPayment[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={f.payment_method === m}
-                  onClick={() => choosePayment(m)}
-                  className={cx(
-                    'h-10 rounded-[10px] px-2 text-[14px] font-medium transition',
-                    f.payment_method === m ? 'bg-accent text-on-accent shadow-sm' : 'bg-fill text-ink hover:bg-fill-2',
-                  )}
-                >
-                  {RESERVATION_PAYMENT[m].label}
-                </button>
-              ))}
-            </div>
-          </Field>
-          {mixed && (
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="En efectivo (€)">
-                <Input inputMode="decimal" value={f.payment_cash} onChange={(e) => setSplit('payment_cash', e.target.value)} placeholder="0" />
-              </Field>
-              <Field label="Con tarjeta (€)">
-                <Input inputMode="decimal" value={f.payment_card} onChange={(e) => setSplit('payment_card', e.target.value)} placeholder="0" />
-              </Field>
-              {splitTotal > 0 && (
-                <p className={cx('col-span-2 -mt-1 px-1 text-[12px]', splitOff ? 'text-orange' : 'text-ink-3')}>
-                  {splitOff
-                    ? `Entre las dos partes suman ${fmtMoneyExact(splitTotal)} y el coste total es ${fmtMoneyExact(billTotal)}`
-                    : `Suman ${fmtMoneyExact(splitTotal)}`}
-                </p>
-              )}
-            </div>
-          )}
+          <PaymentPicker value={payment} total={billTotal} onChange={setPayment} />
         </div>
         {reservation && (
           <div className="space-y-2">
